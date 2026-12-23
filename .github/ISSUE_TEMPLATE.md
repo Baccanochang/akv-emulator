@@ -1,3 +1,4 @@
+<!-- Modified by AKV Studio for the Rust and Tauri edition. -->
 Please provide as much information as possible to enable us to source and fix any issues you may be encountering.
 
 ## Expected Behavior

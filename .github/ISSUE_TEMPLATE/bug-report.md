@@ -1,4 +1,5 @@
 ---
+# Modified by AKV Studio for the Rust and Tauri edition.
 name: Bug Report
 about: Raise an issue regarding a bug in the Emulator.
 title: "[Bug] "

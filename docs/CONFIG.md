@@ -1,5 +1,7 @@
 # 运行配置与数据迁移
 
+> 本文档由 AKV Studio 项目基于上游版本重写，适用于 Rust 重构版。
+
 [首页](../README.md) · [安装指南](../rust/README.md) · [API](API.zh-CN.md)
 
 ## 选择启动方式

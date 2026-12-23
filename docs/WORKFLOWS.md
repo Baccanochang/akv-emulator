@@ -1,5 +1,7 @@
 # 开发、测试与打包
 
+> 本文档由 AKV Studio 项目基于上游版本重写，适用于 Rust 重构版。
+
 ## 开发环境
 
 仓库根目录为 Cargo workspace。Windows x64 推荐 Rust stable MSVC 和 rustfmt、Visual Studio Build Tools 的 C++ 桌面开发组件、Windows SDK、WebView2 Runtime、Node.js 24 和 npm。测试另需 Python 3、Edge 和可用的本地回环端口。NSIS 仅在生成安装包时需要。
@@ -40,7 +42,7 @@ Get-Content target/dist/SHA256SUMS
 Get-FileHash target/dist/AKV-Studio-Setup.exe,target/dist/AKV-Studio-Windows-x64.zip
 ```
 
-[打包脚本](../rust/package/windows.ps1) 可通过 `-BuildDir` 和 `-OutputDir` 指定目录。[NSIS 安装脚本](../rust/package/windows.nsi) 创建当前用户快捷方式和卸载项，保留数据目录。便携 ZIP 内含两个可执行文件、使用指南与许可证。脚本生成 SHA-256 清单，未配置签名和自动发布。
+[打包脚本](../rust/package/windows.ps1) 可通过 `-BuildDir` 和 `-OutputDir` 指定目录。[NSIS 安装脚本](../rust/package/windows.nsi) 创建当前用户快捷方式和卸载项，保留数据目录。便携 ZIP 内含两个可执行文件、使用指南、许可证与上游署名声明。脚本生成 SHA-256 清单，未配置签名和自动发布。
 
 ## CI 与变更管理
 

@@ -1,5 +1,7 @@
 # AKV Studio 文档索引
 
+> 本文档由 AKV Studio 项目基于上游版本重写，适用于 Rust 重构版。
+
 | 我想做什么 | 阅读入口 |
 | --- | --- |
 | 安装和试用 Windows GUI | [快速上手](../rust/README.md) |
