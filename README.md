@@ -1,284 +1,39 @@
-# Azure Key Vault Emulator
+# AKV Studio
 
-> [!Warning]
-> The Azure Key Vault Emulator should **not** be used in production environments. It is **not** a replacement for Azure Key Vault, it just makes developing applications using Azure Key Vault much easier.
+在 Windows 上运行 Azure Key Vault 本地模拟器。打开 Tauri 桌面应用即可管理测试数据，并让开发中的程序通过 `https://localhost:4997` 访问同一份数据。服务和桌面端均使用 Rust，无需安装 .NET、Node.js 或 Docker 即可运行发行版。
 
-## Features
+**只放测试数据。** 本地令牌可以直接取得，SQLite 中的值和私钥没有静态加密。请在可信的单用户环境中运行，保持回环监听。
 
-- Full Azure SDK Client support; use `SecretClient`, `KeyClient` or `CertificateClient` as normal.
-- Destroy all secrets between sessions, or keep a persisted database.
-- Works standalone with [Docker](#running-the-emulator-with-docker), easy integration with [.NET Aspire](#running-the-emulator-with-net-aspire).
-- [TestContainers Module](./src/TestContainers/dotnet/).
-- Fully supported in all CI/CD pipelines and DevOps platforms.
+## 第一次使用
 
-You can find [sample applications here](https://github.com/james-gould/azure-keyvault-emulator-samples) or you can [read the full launch blog post here!](https://jamesgould.dev/posts/Azure-Key-Vault-Emulator/)
+1. Windows x64 需要 WebView2 Runtime。运行 `AKV-Studio-Setup.exe`，或解压 `AKV-Studio-Windows-x64.zip` 后打开 `akv-desktop.exe`。当前构建未签名，使用前核对发行来源和 `SHA256SUMS`。
+2. 等待窗口显示服务运行中。在 Secrets 创建 `demo`，再用同名保存一次，在版本列表中切换查看两次写入的值。
+3. 从 [配置与接入](docs/CONFIG.md) 复制 HTTPS 示例，验证客户端读到最新版本。桌面端通过 IPC 管理数据，本机 HTTPS 客户端需单独信任实例证书。
+4. 需要后台运行时使用窗口内的托盘操作。退出桌面程序会停止内置服务，数据保留到下次启动。
 
-## Prerequisites
+| 功能 | 可执行的操作 |
+| --- | --- |
+| Secrets | 搜索、新建版本、限时显示、复制、软删除、恢复与清除 |
+| Keys | 生成 RSA、导入 JWK、签名与验签，通过 API 加解密、包装和轮换 |
+| Certificates | 自签、导入 PEM 或 PFX、导出、查看关联的 Key 和 Secret |
+| 服务 | 桌面启停、证书指纹与 Windows 用户信任管理，也可单独运行命令行服务或浏览器管理页 |
 
-- You'll need [Docker](https://www.docker.com/) installed, or [Podman](https://podman.io/) installed and configured to support Docker commands.
+## 从源码启动
 
-## Running the Emulator with Docker
+准备 Rust stable MSVC、Visual Studio C++ 构建工具、Windows SDK、Node.js 24 和 WebView2。在仓库根目录运行以下 PowerShell 命令。
 
-The setup process can be fully automated by using the installation script:
-
-```
-bash <(curl -fsSL https://raw.githubusercontent.com/james-gould/azure-keyvault-emulator/refs/heads/master/docs/setup.sh)
-```
-
-> [!IMPORTANT]
-> If you're using **Windows**, use `wsl -u root` to execute the setup script.
-
-Alternatively you can download a copy of [setup.sh](docs/setup.sh) and run it locally, or read the [long form, manual set up docs.](docs/CONFIG.md#local-docker)
-
-The script is interactive and will create the necessary SSL certificates, install them to your `User` trust store and provide the commands to run the container. Once configured, you can start the Emulator with:
-
-```
-docker run -d -p {host-port}:4997 -v {/host/path/to/certs}:/certs -e Persist=true jamesgoulddev/azure-keyvault-emulator:latest
+```powershell
+npm.cmd ci --prefix rust/web
+npm.cmd run build --prefix rust/web
+cargo run --locked -p akv-desktop
 ```
 
-A break down of the command:
+只开发 API 时运行 `cargo run --locked -p akv-server -- --headless` 即可。两个进程默认使用同一端口，请一次启动一个。
 
-| Command | Description | Optional? |
-| ------- | ----------- | --------- |
-| `-d`    | Runs the container in `detatched` mode. | ✅ |
-| `-p {host-port}:4997`    | Specifies the port to run on. The host port is configurable, but must map to container port `4997`. | ✅ |
-| `-v {/host/path/to/certs}:/certs` | Binds the directory containing the SSL `PFX` and `CRT` files, required for the Azure SDK. | ❌ |
-| `-e Persist=true` | Instructs the emulator to create an `SQLite` database, written to your mounted volume/directory alongside the certificate files. | ✅ |
-| `jamesgoulddev/azure-keyvault-emulator:latest` | The container image name and tag. Always use `latest`. | ❌ |
+## 文档
 
-You can read more about configuration [here.](docs/CONFIG.md#local-docker)
+- [安装与桌面操作](rust/README.md) · [配置、HTTPS、旧库导入与回退](docs/CONFIG.md)
+- [架构与代码导读](docs/PROJECT.zh-CN.md) · [80 条 API 路由与兼容边界](docs/API.zh-CN.md)
+- [开发、打包和 CI](docs/WORKFLOWS.md) · [迁移验收记录](rust/VALIDATION.md) · [文档索引](docs/README.md)
 
-## Running the Emulator with .NET Aspire
-
-For TypeScript AppHosts, see the [TypeScript hosting integration guide](src/AzureKeyVaultEmulator.Aspire.Hosting/README.md#typescript-apphosts).
-
-### 1. Install the [AzureKeyVaultEmulator.Aspire.Hosting](https://www.nuget.org/packages/AzureKeyVaultEmulator.Aspire.Hosting) package into your `AppHost` project:
-
-```
-dotnet add package AzureKeyVaultEmulator.Aspire.Hosting
-```
-
-### 2. Override an existing Aspire resource or directly include the `AzureKeyVaultEmulator`: 
-
-```csharp
-var keyVaultServiceName = "keyvault"; // Remember this string, you'll need it to get the vaultUri!
-
-// With existing resource, requires Azure configuration in your AppHost
-var keyVault = builder
-    .AddAzureKeyVault(keyVaultServiceName)
-    .RunAsEmulator(); // Add this line
-
-// Or directly add the emulator as a resource, no configuration required
-var keyVault = builder.AddAzureKeyVaultEmulator(keyVaultServiceName);
-
-var webApi = builder
-    .AddProject<Projects.MyApi>("api")
-    .WithReference(keyVault); // reference as normal
-```
-
-You can also toggle on persisted data, which creates an `emulator.db` loaded at runtime and updated in real-time. Persisted data embeds the vault URI (including the host port), so pair `Persist` with a fixed `Port` to keep that URI stable between runs:
-
-```csharp
-var keyVaultServiceName = "keyvault";
-
-var keyVault = builder
-    .AddAzureKeyVault(keyVaultServiceName)
-    .RunAsEmulator(new KeyVaultEmulatorOptions { Persist = true, Port = 4997 }); // Add this option
-```
-
-> [!IMPORTANT]
-> Enabling `Persist` requires a fixed `Port`. Aspire hands out a random host port each run, which would change the vault URI baked into your persisted secrets, keys and certificates and leave them unreachable after a restart. The hosting package enforces this, so `Persist` without a `Port` stops the app at startup - just pick any free port (for example `4997`).
-
-### 3. (Optional) Seed secrets, keys and certificates from your `AppHost`
-
-You can pre-populate the Emulator with secrets, keys and certificates directly from your `AppHost` using the fluent `SeedWith*` extension methods. The seeded data is created automatically once the emulator is running, so it's available the moment your dependent projects start consuming it.
-
-```csharp
-using Azure.Security.KeyVault.Keys;
-
-var keyVault = builder
-    .AddAzureKeyVault("keyvault")
-    .RunAsEmulator()
-    // Secrets
-    .SeedWithSecret("mySecret", "secretValue")
-    // Keys: create a brand new key
-    .SeedWithKey("myKey", KeyType.Rsa)
-    // Certificates: create a new self-signed certificate using the default policy
-    .SeedWithCertificate("myCertificate")
-    // Certificates: import from a file path
-    .SeedWithCertificate("myImportedCertificate", "/path/to/cert.pfx")
-    // Certificates: import from an in-memory byte array
-    .SeedWithCertificate("myCertificateFromBytes", certBytes);
-```
-
-[Read more about configuration here.](docs/CONFIG.md#aspire-config)
-
-### 4. (Optional) Authenticate with `DefaultAzureCredential`
-
-If your consumer uses `Azure.Identity.DefaultAzureCredential` (and you'd rather not take a
-dependency on the [client library](https://www.nuget.org/packages/AzureKeyVaultEmulator.Client)),
-call `WithAzureKeyVaultEmulatorCredentials` in the AppHost. Everything is wired up
-automatically — credentials, tenant, and authority all flow into the consumer for you
-(the host machine's `AZURE_TENANT_ID` is picked up automatically when set):
-
-```csharp
-// AppHost
-var keyVault = builder.AddAzureKeyVaultEmulator("keyvault");
-
-builder.AddProject<Projects.MyApi>("api")
-    .WithAzureKeyVaultEmulatorCredentials(keyVault)
-    .WithReference(keyVault);
-```
-
-That leaves just two settings on the consumer side, and then you're good to go: set
-`DisableInstanceDiscovery = true` on `DefaultAzureCredentialOptions`, and
-`DisableChallengeResourceVerification = true` on your Key Vault client options.
-
-```csharp
-var credential = new DefaultAzureCredential(new DefaultAzureCredentialOptions
-{
-    DisableInstanceDiscovery = true,
-});
-
-builder.Services.AddSingleton(_ => new SecretClient(
-    new Uri(vaultUri),
-    credential,
-    new SecretClientOptions { DisableChallengeResourceVerification = true }));
-```
-
-## Using The Emulator in your applications.
-
-### 1. Permit requests to the Emulator using the Azure SDK:
-
-This can be done easily by installing the [AzureKeyVaultEmulator.Client](https://www.nuget.org/packages/AzureKeyVaultEmulator.Client) package:
-
-```
-dotnet add package AzureKeyVaultEmulator.Client
-```
-
-And then inject your clients:
-
-```csharp
-// Injected by Aspire using the name "keyvault".
-var vaultUri = builder.Configuration.GetConnectionString("keyvault") ?? string.Empty;
-
-// Basic Secrets only implementation
-builder.Services.AddAzureKeyVaultEmulator(vaultUri);
-
-// Or configure which clients you need to use
-builder.Services.AddAzureKeyVaultEmulator(vaultUri, secrets: true, keys: true, certificates: false);
-```
-
-Or if you don't want to introduce a new dependency you can achieve the same behaviour with `ClientOptions`. 
-
-Setting up a `SecretClient` for example:
-
-```cs
-// Injected by Aspire using the name "keyvault".
-var vaultUri = builder.Configuration.GetConnectionString("keyvault") ?? string.Empty;
-
-// Allows "localhost" to be used instead of "<vault-name>.vault.azure.net" as the vaultUri
-var options = new SecretClientOptions { DisableChallengeResourceVerification = true };
-
-// Inject a SecretClient into your DI container which doesn't validate the VaultUri
-builder.Services.AddTransient(s => new SecretClient(new Uri(vaultUri), new DefaultAzureCredential(), options));
-```
-
-[You can use this code from the client library](src/AzureKeyVaultEmulator.Client/AddEmulatorSupport.cs).
-
-### 2. Use your `AzureClients` as normal dependency injected services:
-
-```csharp
-private SecretClient _secretClient;
-
-public SecretsController(SecretClient secretClient)
-{
-    _secretClient = secretClient;
-}
-
-public async Task<string> GetSecretValue(string name)
-{
-    var secret = await _secretClient.GetSecretAsync(name);
-
-    return secret.Value;
-}
-```
-
-<details>
-
-<summary>Optional, if you're using the AzureKeyVaultEmulator.Client package</summary>
-
-Configure your `Program.cs` to optionally inject the emulated or real Azure Key Vault clients depending on your current execution environment:
-
-```csharp
-var vaultUri = builder.Configuration.GetConnectionString("keyvault") ?? string.Empty;
-
-if(builder.Environment.IsDevelopment())
-    builder.Services.AddAzureKeyVaultEmulator(vaultUri, secrets: true, certificates: true, keys: true);
-else
-    builder.Services.AddAzureClients(client =>
-    {
-        var asUri = new Uri(vaultUri);
-
-        client.AddSecretClient(asUri);
-        client.AddKeyClient(asUri);
-        client.AddCertificateClient(asUri);
-    });
-```
-
-</details>
-
-## TestContainers Module
-
-There is a readily available [TestContainers](./src/TestContainers/dotnet/README.md) module too, which fully supports all CI/CD pipelines. 
-
-The same testing setup can be used in your local environment and CI/CD pipelines, no need to set flags or configuration.
-
-### Basic Usage
-
-```csharp
-using AzureKeyVaultEmulator.TestContainers;
-
-// Create container with certificate directory and persistence
-await using var container = new AzureKeyVaultEmulatorContainer();
-
-// Start the container
-await container.StartAsync();
-
-// Get a AzureSDK KeyClient configured for the container
-var keyClient = container.GetKeyClient();
-
-// Get a AzureSDK SecretClient configured for the container
-var secretClient = container.GetSecretClient();
-
-// Get a AzureSDK CertificateClient configured for the container
-var certificateClient = container.GetCertificateClient();
-
-// Use as normal
-var secret = await secretClient.SetSecretAsync("mySecretName", "mySecretValue");
-```
-
-[You can see more examples here for various test frameworks and scenarios.](./src/TestContainers/dotnet/EXAMPLES.md)
-
-# Roadmap
-
-The Azure Key Vault Emulator is now **stable** and ready for public consumption, however maintenance and enhancement work will continue to ensure the longevity of the project. Below you can find previous and upcoming additions to the project, if you'd like to see something added please raise a [feature request.](https://github.com/james-gould/azure-keyvault-emulator/issues/new?template=feature_request.md)
-
-Updates to the Azure Key Vault Emulator API will follow releases [announced by Microsoft here](https://learn.microsoft.com/en-us/azure/key-vault/general/whats-new).
-
-## Pending
-
-- [ ] Management UI, similar to the Azure Portal UI. (#195)
-
-## Completed
-
-- [x] Introduction of the [full API](https://learn.microsoft.com/en-us/rest/api/keyvault/) for Azure Key Vault:
-    - [x] Secrets
-    - [x] Keys
-    - [x] Certificates
-    - [x] Managed HSM
-- [x] Separate NuGet package for introducing an [emulated Key Vault into your .NET Aspire](https://github.com/james-gould/azure-keyvault-emulator/tree/development/AzureKeyVaultEmulator.Aspire.Hosting) projects.
-- [x] Separate NuGet package for easy usage of the [emulator in client applications](https://github.com/james-gould/azure-keyvault-emulator/tree/development/AzureKeyVaultEmulator.Client).
-- [x] Optional vault data persistence and importing for dev environment distribution. (#196)
-- [x] Automated environment + Docker setup script, and documentation updated to reflect it.
-- [x] TestContainers module. (#158)
+原 .NET 实现可从 Git 提交 `2fb4918` 查阅。当前版本不再发布原 NuGet 和 Aspire 集成。保留原项目的 [许可](LICENSE) 与 [声明](NOTICE.md)。

@@ -1,0 +1,40 @@
+[package]
+name = "akv-server"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+web-ui = ["dep:include_dir"]
+
+[dependencies]
+include_dir = {version="0.7",optional=true}
+axum = "0.8"
+axum-server = { version = "0.8", features = ["tls-rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring","tls12"] }
+rcgen = "0.14"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version="1", features=["derive"] }
+serde_json = "1"
+tokio = { version="1", features=["full"] }
+uuid = { version="1", features=["v4"] }
+directories = "6"
+anyhow = "1"
+base64 = "0.22"
+ring = "0.17"
+rsa = { version="0.9", features=["sha2"] }
+sha1 = "0.10"
+rand = "0.8"
+time = "0.3"
+p12-keystore = "0.3"
+x509-parser = "0.18"
+pem = "3"
+
+[dev-dependencies]
+tempfile = "3"
+azure_security_keyvault_secrets = { version="1", default-features=false }
+azure_core = { version="1", default-features=false, features=["reqwest","tokio"] }
+reqwest = {version="0.13",default-features=false,features=["rustls-no-provider"]}
+async-trait = "0.1"
+futures = "0.3"
+azure_security_keyvault_keys = {version="1",default-features=false}
+azure_security_keyvault_certificates = {version="1",default-features=false}

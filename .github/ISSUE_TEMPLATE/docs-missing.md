@@ -9,7 +9,8 @@ assignees: 'james-gould'
 
 **How are you using the Emulator?**
 
-- [ ] .NET Aspire
+- [ ] AKV Studio desktop
+- [ ] Standalone server or browser
 - [ ] Docker
 - [ ] Something else (elaborate below)
 

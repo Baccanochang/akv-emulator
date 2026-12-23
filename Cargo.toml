@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["rust/vault","rust/desktop"]
+default-members = ["rust/vault"]
+
+[profile.dev]
+debug = 0
