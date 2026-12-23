@@ -1,25 +1,23 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-WORKDIR /app
+FROM node:24-bookworm-slim AS frontend
+WORKDIR /src/rust/web
+COPY rust/web/package*.json ./
+RUN npm ci
+COPY rust/web/ ./
+RUN npm run build
 
-COPY AzureKeyVaultEmulator.sln ./ 
-COPY Directory.Packages.props ./
-COPY src/AzureKeyVaultEmulator/*.csproj src/AzureKeyVaultEmulator/
-COPY src/AzureKeyVaultEmulator.Shared/*.csproj src/AzureKeyVaultEmulator.Shared/
-RUN dotnet restore src/AzureKeyVaultEmulator/AzureKeyVaultEmulator.csproj
+FROM rust:1-bookworm AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY rust/vault rust/vault
+COPY rust/desktop rust/desktop
+COPY --from=frontend /src/rust/web/dist rust/web/dist
+RUN cargo build -p akv-server --locked --release --features web-ui
 
-COPY . ./
-WORKDIR /app/src/AzureKeyVaultEmulator
-RUN dotnet publish -c Release -o /out
-
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
-WORKDIR /app
-
-ENV ASPNETCORE_URLS=https://+:4997
-ENV ASPNETCORE_Kestrel__Certificates__Default__Path=/certs/emulator.pfx
-ENV ASPNETCORE_Kestrel__Certificates__Default__Password=emulator
-
-COPY --from=build /out ./
-
+FROM debian:bookworm-slim
+RUN mkdir /data && chown 10001:10001 /data
+COPY --from=build /src/target/release/akv-server /usr/local/bin/
+USER 10001:10001
+ENV AKV_DATA_DIR=/data
 EXPOSE 4997
-
-ENTRYPOINT ["dotnet", "AzureKeyVaultEmulator.dll"]
+ENTRYPOINT ["/usr/local/bin/akv-server","--container"]
+CMD ["--web-ui"]

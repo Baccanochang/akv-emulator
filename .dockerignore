@@ -1,13 +1,13 @@
-# directories
-**/bin/
-**/obj/
-**/out/
-
-# files
-Dockerfile*
-**/*.trx
-**/*.md
-**/*.ps1
-**/*.cmd
-**/*.sh
-global.json
+*
+!Cargo.toml
+!Cargo.lock
+!rust/
+!rust/**
+rust/web/node_modules/
+rust/web/dist/
+rust/desktop/gen/
+**/*.key
+**/*.pfx
+**/*.pem
+**/*.sqlite3
+**/*.db

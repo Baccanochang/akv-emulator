@@ -1,9 +1,11 @@
-# Azure Key Vault Documentation
+# AKV Studio 文档索引
 
-In lieu of a full Wiki the following documentation has been provided:
-
-- [The setup.sh script, which automates the entire environment configuration process for you.](setup.sh)
-    - You can use this script without downloading a copy, [more information here.](../README.md#running-the-emulator-with-docker)
-- [Configuring the Azure Key Vault Emulator](CONFIG.md)
-  - [Aspire with the Azure Key Vault Emulator](CONFIG.md#aspire-config)
-  - [Docker with the Azure Key Vault Emulator](CONFIG.md#local-docker)
+| 我想做什么 | 阅读入口 |
+| --- | --- |
+| 安装和试用 Windows GUI | [快速上手](../rust/README.md) |
+| 配置端口、HTTPS、导入旧库或回退 | [运行配置](CONFIG.md) |
+| 理解代码结构和数据流 | [项目设计](PROJECT.zh-CN.md) |
+| 对照旧版接口和兼容边界 | [HTTP 矩阵](API.zh-CN.md) |
+| 编译、测试和生成安装包 | [开发工作流](WORKFLOWS.md) |
+| 查看 SDK、桌面与迁移测试证据 | [验收记录](../rust/VALIDATION.md) |
+| 了解风险和报告问题 | [安全说明](../SECURITY.md) |

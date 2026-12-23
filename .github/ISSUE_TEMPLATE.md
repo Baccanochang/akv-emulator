@@ -12,6 +12,6 @@ Please provide as much information as possible to enable us to source and fix an
   1.
 
 ## Specifications
-  - Image Version:
-  - Docker Version:
-  - .NET Version:
+  - AKV Studio version and operating system:
+  - Desktop, standalone server, browser or Docker:
+  - SDK and version, if applicable:

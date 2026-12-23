@@ -1,20 +1,9 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+AKV Studio is a local development emulator. Use synthetic test data on a trusted machine. The service issues a public development token and does not enforce Azure identity or role assignments. Keep it on loopback. The database, key files, exports and offline copies may contain plaintext secrets or private keys.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 2.2.0   | :white_check_mark: |
-| 2.1.0   | :x:                |
-| 1.0.6   | :x:                |
-| < 1.0.6   | :x:              |
+Prefer trusting the instance certificate in a single test client. If you added it to the Windows current-user root store, remove that trust in the desktop app before retiring the instance.
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-Please raise an issue if you discover a vulnerability, optionally including the OWASP identifier, and a description of the impact.
-
-If you wish to privately disclose the vulnerability you can also [email it privately here](hello@jamesgould.dev).
-
-## Usage
-
-Please be aware that the emulator is **not** a suitable place to store production secrets, and should ideally be used with `ContainerLifetime.Session` to purge all persisted secrets on destroy.
+Send a private report to [hello@jamesgould.dev](mailto:hello@jamesgould.dev) with the revision, impact and reproduction steps using synthetic data. Do not post credentials, database files, private keys or unredacted logs in public issues.

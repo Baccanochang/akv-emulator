@@ -1,210 +1,79 @@
-# Configuring your local system for the Emulator
+# 运行配置与数据迁移
 
-> [!NOTE]
-> If you're using .NET Aspire the SSL will be installed for you without configuration required. If you wish to change how that works, or tweak the behaviour slightly, the documentation will show you how.
+[首页](../README.md) · [安装指南](../rust/README.md) · [API](API.zh-CN.md)
 
-The Azure SDK enforces `SSL` which requires a Trusted Root Certificate Authority on your local machine - this is unavoidable but easy to solve.
+## 选择启动方式
 
-**This documentation is brief** but to make it easy to navigate use the table of contents below:
+在安装或解压目录下打开 PowerShell。进程启动时读取环境变量，改动后需要重启。默认的桌面端和独立服务访问相同的库和端口。
 
-## Table of contents
+| 启动命令 | 用途 |
+| --- | --- |
+| `.\akv-desktop.exe` | 自动启动 HTTPS 服务和 Tauri GUI，支持托盘与 Windows 当前用户证书管理 |
+| `.\akv-server.exe --headless` | 仅运行 API，省略参数时行为相同，Ctrl+C 停止 |
+| `.\akv-server.exe --web-ui` | API 加浏览器界面，打开 `https://localhost:4997/admin/`，需要编译时启用 `web-ui` |
+| `.\akv-server.exe --import-dotnet <文件>` | 离线导入后退出，不启动监听 |
 
-1. [Using .NET Aspire](#using-aspire)
-    1. [Automatic SSL](#automatic-ssl)
-    2. [(Optional) Granular Configuration](#aspire-config)
-    3. [Seeding the Emulator](#seeding-the-emulator)
-2. [Manual With Docker](#local-docker)
-    1. [Installing Manual Certificates](#installing-certificates)
-3. [FAQ](#FAQ)
+| 环境变量 | 默认值 | 约束 |
+| --- | --- | --- |
+| `AKV_PORT` | `4997` | 1 至 65535，端口冲突时不会自动切换 |
+| `AKV_DATA_DIR` | 系统用户本地数据目录下的 `AKV-Studio` | 使用当前用户可写、其他用户不可读的绝对路径 |
 
-## Using Aspire
+Windows 默认目录为 `%LOCALAPPDATA%\AKV-Studio`。Linux 通常在 `~/.local/share/AKV-Studio`。并行测试应隔离端口和目录。
 
-### Automatic SSL
-
-The `Hosting` library will handle the SSL certificate creation and installation for you. 
-
-On your first run of the Emulator you'll be prompted to install a `localhost` certificate, click `Yes` on the prompt. The certificate will be installed to your local user trusted authority store, not root, if you wish to remove it at any point. 
-
-After the initial run you won't be prompted to install the certificate again.
-
-<p align="center">
-    <img src="assets/LocalhostPrompt.png">
-</p>
-
-If you don't want to configure the container there's nothing left to read, enjoy the Emulator! 🎉
-
-### Aspire Config
-
-The following configuration changes how the `AzureKeyVaultEmulator.Aspire.Hosting` library behaves:
-
-### Configuration Options
-
-| Key                           | Type                 | Default     | Description |
-|------------------------------|----------------------|-------------|-------------|
-| `Persist`                    | `bool`               | `false`     | Persist the key vault data in an `emulator.db` file between sessions. |
-| `Port`                       | `int?`               | `null`      | Pins the host port the emulator container is exposed on so the vault URI (`https://localhost:{Port}`) stays the same between runs. When `null` a random host port is assigned each run. **Required when `Persist` is enabled** (the hosting package throws at startup otherwise) so previously created data stays reachable. |
-| `LocalCertificatePath`       | `string`             | `""`        | Path to SSL certificates. If unset, defaults to user's local directory (e.g., `C:/Users/Name/keyvaultemulator/certs` on Windows). |
-| `ShouldGenerateCertificates` | `bool`               | `true`      | Whether to auto-generate SSL certificates. |
-| `LoadCertificatesIntoTrustStore` | `bool`          | `true`      | Attempts to install generated certs into the OS trust store. Installs to `User Trusted Root CA` |
-| `ForceCleanupOnShutdown`     | `bool`               | `false`     | Tries to delete certificates at `LocalCertificatePath` on shutdown. Unstable and marked `Obselete` pending removal. |
-| `Lifetime`                   | `ContainerLifetime`  | `Session`   | Controls container behavior on shutdown:<br>• `Session`: Destroys container<br>• `Persistent`: Stops container without destroying it.<br><br>This will not remove the certificates from your host machine. |
-| `UseDotnetDevCerts` | `bool` | `false` | Instructs the hosting runtime to generate and install SSL certificates via `dotnet dev-certs`. Useful if you have 3rd party dependencies which utilise/require the ASP.NET Core dev-cert. |
-
-
-
-> [!IMPORTANT]
-> `Persist` requires a static `Port`. Persisted secrets, keys and certificates embed the vault URI (`https://localhost:{Port}`) in their identifiers, so a random host port would leave that data unreachable after a restart. The `AzureKeyVaultEmulator.Aspire.Hosting` package enforces this - enabling `Persist` without a `Port` throws at startup - so just pick any free port (for example `4997`).
-
-There are two ways to utilise this configuration, all of them are **optional** and will default to allow automatic SSL on your machine.
-
-With `User Secrets` you can create a configuration section with the following options:
-
-```json
-{
-  "KeyVaultEmulator": {
-    "Persist": true,
-    "Port": 4997,
-    "LocalCertificatePath": "C:/Users/MyName/keyvaultemulator/certs",
-    "LoadCertificatesIntoTrustStore": false,
-    "ShouldGenerateCertificates": false,
-    "Lifetime": "Persistent",
-    "ForceCleanupOnShutdown": false,
-    "UseDotnetDevCerts": false
-  }
-}
+```powershell
+$env:AKV_PORT = '5997'
+$env:AKV_DATA_DIR = Join-Path $env:LOCALAPPDATA 'AKV-Studio-demo'
+.\akv-desktop.exe
 ```
 
-which then can be used like:
+## 验证 HTTPS 与模拟身份
 
-```cs
-var keyVault = builder
-    .AddAzureKeyVault("myLocalKeyVault")
-    .RunAsEmulator(configSectionName: "KeyVaultEmulator");
+第一次监听时在数据目录生成 `localhost.pem` 和 `localhost.key`，覆盖 localhost 和 127.0.0.1。后续启动复用这一对文件。如果只剩一个文件或二者不匹配，先退出程序，从备份恢复完整文件对。需要更换身份时先撤销旧信任，再将两个文件移到安全的备份目录并重启。
+
+在默认实例中创建名为 `demo` 的 Secret 后，从另一个 PowerShell 窗口执行以下命令。自定义实例需相应调整端口和路径。示例只输出版本地址。
+
+```powershell
+$base = 'https://localhost:4997'
+$cert = Join-Path $env:LOCALAPPDATA 'AKV-Studio\localhost.pem'
+$token = curl.exe -fsS --cacert $cert "$base/token"
+if ($LASTEXITCODE) { throw 'Cannot obtain local token' }
+$result = curl.exe -fsS --cacert $cert -H "Authorization: Bearer $token" "$base/secrets/demo?api-version=7.4"
+if ($LASTEXITCODE) { throw 'Cannot read demo' }
+($result | ConvertFrom-Json).id
 ```
 
-> [!NOTE]
-> The section name `KeyVaultEmulator` can be whatever you like.
+优先让测试客户端单独信任该公钥证书。Windows 桌面端也可在核对指纹后将证书加入当前用户的 Root 存储，这会影响该用户的其他程序。结束测试前用同一实例移除信任。不要分发私钥或全局禁用 TLS 校验。
 
-Or you can pass in the same values directly as an `object`:
+模拟 OAuth 的 `GET /token` 返回固定纯文本令牌。SDK 可参考 [Rust 集成测试](../rust/vault/tests/sdk.rs) 配置测试凭据、证书和本机端点。云端 challenge 校验、租户发现和真实 Entra 权限模型不适用于这个实例。请勿传入生产凭据。
 
-```cs
-    var keyVault = builder
-    .AddAzureKeyVault(AspireConstants.EmulatorServiceName)
-    .RunAsEmulator(new KeyVaultEmulatorOptions
-    {
-        Persist = true,
-        Port = 4997,
-        LocalCertificatePath = "C:/Users/MyName/keyvaultemulator/certs",
-        LoadCertificatesIntoTrustStore = false,
-        ShouldGenerateCertificates = false,
-        Lifetime = ContainerLifetime.Persistent,
-        ForceCleanupOnShutdown = false,
-        UseDotnetDevCerts = false
-    });
+## 从原 .NET 版本导入
+
+导入器针对提交 `2fb4918` 的 EF Core SQLite 结构开发。先用副本试迁，保留原应用和原库。旧版服务证书、环境变量和外部集成需分别配置。
+
+1. 停止新旧服务。保留整个旧数据目录的离线备份，确认未遗漏 SQLite 的 WAL 等文件。推荐使用 SQLite 一致性备份生成单文件副本。不要把运行中的主文件单独复制过来。
+2. 在发行包目录执行以下示例，将路径换成实际副本。选择新的目标目录，以免与已有数据混用。
+
+```powershell
+$source = 'D:\backups\vault-copy.db'
+$env:AKV_DATA_DIR = Join-Path $env:LOCALAPPDATA 'AKV-Studio-import'
+.\akv-server.exe --import-dotnet $source
+if ($LASTEXITCODE) { throw 'Import failed' }
+.\akv-desktop.exe
 ```
 
-If you run into SSL Connection issues, ie `UntrustedRoot`, your configuration is incorrect or the certificates in your specified directory aren't installed on your machine.
+3. 导入器只读打开源文件，在目标事务内写入。目标已有资源或配置时拒绝导入。证书引用缺失时导入失败，请检查源库结构和备份一致性。不要通过修改原库强行重试。
+4. 核对打印的各类**版本数**、历史 Secret、密钥公钥、证书与关联资源，确认客户端可以读取。验证完成后继续使用同一环境变量启动，快捷方式不会继承另一个 PowerShell 会话的设置。
+5. 如需回退，先停止新版并备份新目录，再用保留的旧程序和旧库恢复。可在仓库根目录运行 `git worktree add --detach ../akv-legacy 2fb4918` 取回旧源码。新版新增写入不会自动同步回旧库。详见 [迁移演练](../rust/VALIDATION.md)。
 
-If your configuration is the default and you're still experiencing SSL issues, 3rd party dependencies may be causing a certificate clash; set `UseDotnetDevCerts = true` and try again. [Wiremock.Net is known to cause this issue](https://github.com/james-gould/azure-keyvault-emulator/issues/293) and can be resolved with the `dev-cert` option.
+日常备份请在停服后保护整个数据目录。API 的单项备份绑定当前库，不能用于跨库搬迁。回收区不会自动清除，永久清除后需依靠备份恢复。
 
-### Seeding the Emulator
+## 可选容器
 
-When using `.NET Aspire` you can pre-populate the Emulator with secrets, keys and certificates from your `AppHost` via the `SeedWith*` extension methods exposed on `IResourceBuilder<AzureKeyVaultResource>`. Seeding occurs once the Emulator container is healthy, so the values are available before any dependent projects begin consuming the vault.
+本轮未运行 Docker 验收。仓库根目录提供以下构建入口。
 
-```csharp
-using Azure.Security.KeyVault.Certificates;
-using Azure.Security.KeyVault.Keys;
-
-var keyVault = builder
-    .AddAzureKeyVault("keyvault")
-    .RunAsEmulator()
-    .SeedWithSecret("mySecret", "secretValue")
-    .SeedWithKey("myKey", KeyType.Rsa)
-    .SeedWithKey("myImportedKey", existingJsonWebKey, KeyType.Rsa)
-    .SeedWithCertificate("myCertificate")
-    .SeedWithCertificate("myImportedCertificate", "/path/to/cert.pfx")
-    .SeedWithCertificate("myCertificateFromBytes", certBytes, CertificatePolicy.Default);
+```powershell
+docker build -t akv-studio .
+docker run --rm -p 127.0.0.1:4997:4997 -v akv-data:/data akv-studio
 ```
 
-| Method | Description |
-|--------|-------------|
-| `SeedWithSecret(string name, string value)` | Creates a secret with the supplied name and value. |
-| `SeedWithKey(string name, KeyType type, CreateKeyOptions? options = null)` | Creates a new key of the supplied type. `CreateKeyOptions` is optional. |
-| `SeedWithKey(string name, JsonWebKey jwk, KeyType type)` | Imports an existing `JsonWebKey`. |
-| `SeedWithCertificate(string name, CertificatePolicy? policy = null)` | Creates a new self-signed certificate. Falls back to `CertificatePolicy.Default` when `policy` is `null`. |
-| `SeedWithCertificate(string name, byte[] bytes, CertificatePolicy? policy = null)` | Imports an existing certificate from a byte array. |
-| `SeedWithCertificate(string name, string path, CertificatePolicy? policy = null)` | Imports an existing certificate from a file on disk. |
-
-> [!NOTE]
-> Seeding uses the standard Azure SDK clients against the running Emulator, so when `Persist = true` is enabled the seeded data is written to `emulator.db` and survives between sessions.
-
-## Local Docker
-
-You do not need to use `.NET Aspire` to run the emulator, but you will have to generate the certificates yourself.
-
-- First follow the [certificate generation instructions](CertificateUtilities/README.md) to prepare the certificates (3 minutes).
-- Follow the [installing certificates](#installing-certificates) section below to insert them into your host machine's Root Trust Store.
-- Place the generated files, `emulator.pfx` and `emulator.crt`, into a directory that is unlikely to be accidentally deleted. 
-    - Your local user directory is recommended, on Windows this would be `C:/Users/Name/keyvaultemulator/certs`.
-- Mount that directory as a `volume` to `certs/` when you start the container so the certificates can be installed into the API.
-    - For Docker this would be using the `-v C:/Users/Name/keyvaultemulator/certs:certs/:ro`.
-
-> [!NOTE]
-> You can persist your data with a direct Docker connection using `-e Persist=true`. 
->
-> This will create an `emulator.db` in the mount next to your certificates; shareable, re-usable, updated in real-time and loaded in at runtime.
->
-> This is **opt-in** behaviour, without persistence the Emulator data will be stored internally at `/tmp/{guid}.db` and destroyed on shutdown.
-
-### Images
-
-The base of the image is `jamesgoulddev/azure-keyvault-emulator`, with the tag denoting which version to use. Generally the latest release will be the most stable, any known issues will see the problematic version deprecated and delisted. 
-
-There is support for both `x86` and `ARM` architectures, both versioned identically, however `ARM` support will have `-arm` appended to the version. For example, `2.0.0` would be structured as:
-
-| Architecture | tag |
-|---------------|-------|
-| `x86` | `2.0.0` |
-| `ARM` | `2.0.0-arm` |
-
-This configuration is applicable to `Docker` (or alternative container runtimes) and also `TestContainers`.
-
-### Installing Certificates
-
-The certificates must be installed as a **Trusted Root CA** to achieve SSL:
-
-- On Windows install `emulator.pfx`.
-    - Right click -> Install and follow the wizard.
-- Otherwise install `emulator.crt`.
-    - `Linux`: Run `cp emulator.crt /usr/local/share/ca-certificates/emulator.crt && update-ca-certificates`
-    - `MacOS`: Run `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain <path to your certificates>`
-
-## FAQ
-
-> Is this safe?
-
-Yes. It's no different than the `SSL` constraints of developing `ASP.NET Core` applications locally, or trying to use a non-existing domain/DNS with `HTTPS`.  The only other viable option was for a real domain to be purchased with valid SSL and requiring users to edit their `hosts` file to map `localhost` to `<perm domain>` which was out of the question.
-
-> I'm using Linux and the SSL is still untrusted?
-
-Please exit your IDE/terminal running your application, run `sudo update-ca-certificates` and restart the container; subsequent uses of the Emulator will now be trusted.
-
-> My setup is the default options and SSL is Untrusted (Aspire only)
-
-Set the option `UseDotnetDevCerts = true` and re-run your application/pipeline. 3rd party dependencies that enforce the usage of the `dotnet dev-certs` certificate are [known](https://github.com/james-gould/azure-keyvault-emulator/issues/293) to cause this issue.
-
-> I'm using Persist but my `emulator.db` is split into 3 files. Why?
-
-SQLite will combine the files when the container/host shuts down gracefully, but won't if the process unexpectedly terminates. To combine them into a single browsable file you need [SQLite Tools](https://www.sqlite.org/download.html) installed and to run the command: `sqlite3 <databasename>.db "VACUUM;"`
-
-> Do I need perform all of this configuration every time I want to use the Emulator?
-
-No. You only need to do this once, unless you uninstall and delete the certificates. If you remove them from your local machine you will need to repeat this process **once**, and then never again. Unless you remove them from your local machine... you get the idea.
-
-> Is this required? Why can't we just use `HTTP`?
-
-Yes, it's required, and unfortunately we can't use HTTP. The Azure Client SDK enforces `HTTPS` (and thus SSL certificates) when checking the `vaultUri`. Without the certificates installed as trusted the connections from the SDK into the Emulator will timeout and throw an exception due to `UntrustedRoot`.
-
-> I followed the documentation and still can't get a trusted connection to work. What next?
-
-If you're validating the requests using your browser please restart it. You will need to fully close *all* instances, not just the tab/window you're looking at. If that still doesn't help please [raise an issue](https://github.com/james-gould/azure-keyvault-emulator/issues).
+容器内通过 `--container` 监听所有 IPv4 接口，默认启用浏览器管理页。宿主机只映射回环地址，避免接入不可信网络。挂载目录需允许 UID 10001 写入。将 `--headless` 追加在镜像名后可仅启用 API。

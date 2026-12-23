@@ -1,0 +1,11 @@
+{
+  "productName": "AKV Studio",
+  "version": "0.1.0",
+  "identifier": "dev.akv.studio",
+  "build": {"frontendDist":"../web/dist","beforeBuildCommand":"npm --prefix ../web run build"},
+  "app": {
+    "windows":[{"title":"AKV Studio","width":1120,"height":740,"minWidth":840,"minHeight":580}],
+    "security":{"csp":"default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:"}
+  },
+  "bundle":{"icon":["icons/icon.ico","icons/icon.png"]}
+}
