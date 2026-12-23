@@ -2,6 +2,7 @@ mod assets;
 mod backup;
 mod cert_format;
 mod certificates;
+mod config;
 mod http;
 mod keys;
 pub mod migrate;
@@ -48,6 +49,15 @@ impl Server {
         web: bool,
         container: bool,
     ) -> anyhow::Result<Self> {
+        Self::configured(vault, port, web, container, config::Config::from_env()?).await
+    }
+    async fn configured(
+        vault: Vault,
+        port: u16,
+        web: bool,
+        container: bool,
+        config: config::Config,
+    ) -> anyhow::Result<Self> {
         anyhow::ensure!(
             !web || cfg!(feature = "web-ui"),
             "Rebuild with --features web-ui"
@@ -60,11 +70,24 @@ impl Server {
         let listener = TcpListener::bind(SocketAddr::from((ip, port)))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
+        let (origin, host) = config::origin(config.origin.as_deref(), port)?;
+        let mut names = vec!["localhost".to_owned(), "127.0.0.1".to_owned()];
+        if !names.contains(&host) {
+            names.push(host);
+        }
         let cert = vault.0.with_file_name("localhost.pem");
         let key = cert.with_extension("key");
-        if !cert.exists() && !key.exists() {
-            let pair =
-                rcgen::generate_simple_self_signed(vec!["localhost".into(), "127.0.0.1".into()])?;
+        let recovery = format!(
+            "Back up localhost.pem and localhost.key in {}, then remove or replace both and restart. Update JVM trust after regeneration.",
+            cert.parent().unwrap().display()
+        );
+        let existing = (cert.try_exists()?, key.try_exists()?);
+        anyhow::ensure!(
+            existing.0 == existing.1,
+            "Incomplete TLS file pair. {recovery}"
+        );
+        if !existing.0 {
+            let pair = rcgen::generate_simple_self_signed(names)?;
             let mut options = fs::OpenOptions::new();
             options.write(true).create_new(true);
             #[cfg(unix)]
@@ -77,11 +100,18 @@ impl Server {
                 .open(&key)?
                 .write_all(pair.signing_key.serialize_pem().as_bytes())?;
             options.open(&cert)?.write_all(pair.cert.pem().as_bytes())?;
+        } else {
+            fs::read(&cert)
+                .map_err(anyhow::Error::from)
+                .and_then(|bytes| config::check_sans(&bytes, &names))
+                .map_err(|e| anyhow::anyhow!("{e}. {recovery}"))?;
         }
-        let tls = RustlsConfig::from_pem_file(cert, key).await?;
+        let tls = RustlsConfig::from_pem_file(cert, key)
+            .await
+            .map_err(|e| anyhow::anyhow!("Invalid TLS pair: {e}. {recovery}"))?;
         let handle = Handle::new();
         let server = axum_server::from_tcp_rustls(listener, tls)?.handle(handle.clone());
-        let app = http::router(vault.clone(), port);
+        let app = http::router(vault.clone(), origin, config.identity);
         #[cfg(feature = "web-ui")]
         let app = if web {
             app.merge(web::routes(vault, port))
@@ -116,3 +146,6 @@ mod tests {
         restarted.stop().await;
     }
 }
+
+#[cfg(test)]
+mod identity_tests;

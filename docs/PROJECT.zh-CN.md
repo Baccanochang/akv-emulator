@@ -67,4 +67,4 @@ flowchart TD
 
 ## 设计与维护记录
 
-从 [迁移设计](../openspec/changes/rust-desktop-emulator/design.md) 查看分期依据，从 [退役设计](../openspec/changes/retire-dotnet-emulator/design.md) 查看清理和回退策略。复现测试与打包见 [工作流](WORKFLOWS.md)。
+从 [迁移设计](../openspec/changes/archive/2026-12-23-rust-desktop-emulator/design.md) 查看分期依据，从 [退役设计](../openspec/changes/archive/2026-12-23-retire-dotnet-emulator/design.md) 查看清理和回退策略。复现测试与打包见 [工作流](WORKFLOWS.md)。

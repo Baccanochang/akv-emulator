@@ -4,6 +4,10 @@
 
 **只放测试数据。** 本地令牌可以直接取得，SQLite 中的值和私钥没有静态加密。请在可信的单用户环境中运行，保持回环监听。
 
+## 接入 Azure SDK / Java 客户端
+
+使用 `ManagedIdentityCredential` 和 `SecretClient` 的服务可在本机通过 `https://localhost.vault.azure.net` 接入，保留 TLS 和 challenge 域名校验。请按[本机配置指南](docs/CONFIG.md#java-sdk)设置 hosts、443、托管身份环境变量和 JVM 信任库。普通用法仍为 `https://localhost:4997`。
+
 ## 项目来源与致谢
 
 AKV Studio 从 [James Gould 的 azure-keyvault-emulator](https://github.com/james-gould/azure-keyvault-emulator) fork 而来，基于 [上游提交 2fb4918](https://github.com/james-gould/azure-keyvault-emulator/commit/2fb49188adaafe75149acfc8425fd54054318e8a) 独立维护。我们用 Rust 重写了原有的 .NET 服务，新增 Tauri 桌面应用和浏览器管理界面，并为此重写了本 README。
@@ -41,7 +45,7 @@ cargo run --locked -p akv-desktop
 ## 文档
 
 - [安装与桌面操作](rust/README.md) · [配置、HTTPS、旧库导入与回退](docs/CONFIG.md)
-- [架构与代码导读](docs/PROJECT.zh-CN.md) · [80 条 API 路由与兼容边界](docs/API.zh-CN.md)
+- [架构与代码导读](docs/PROJECT.zh-CN.md) · [81 条 API 路由与兼容边界](docs/API.zh-CN.md)
 - [开发、打包和 CI](docs/WORKFLOWS.md) · [迁移验收记录](rust/VALIDATION.md) · [文档索引](docs/README.md)
 
 当前版本不再发布原 NuGet 和 Aspire 集成。

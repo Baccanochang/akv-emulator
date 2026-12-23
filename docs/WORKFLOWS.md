@@ -48,4 +48,4 @@ Get-FileHash target/dist/AKV-Studio-Setup.exe,target/dist/AKV-Studio-Windows-x64
 
 [GitHub Actions](../.github/workflows/rust.yml) 在推送、拉取请求和手动触发时运行。Linux 任务检查格式、服务测试和 HTTP 回归。Windows 任务构建两个程序、运行桌面和浏览器测试后上传 `target/dist`。无需安装 .NET SDK。
 
-本次 OpenSpec 变更分为 [五期实现](../openspec/changes/rust-desktop-emulator/tasks.md) 与 [退役和文档](../openspec/changes/retire-dotnet-emulator/tasks.md)。后续变更先记录提案、方案、行为规格及验收任务，再按任务实现并记录验证结果。安装 OpenSpec CLI 后在根目录运行 `openspec validate --all --strict` 检查规格。
+本次 OpenSpec 变更分为 [五期实现](../openspec/changes/archive/2026-12-23-rust-desktop-emulator/tasks.md) 与 [退役和文档](../openspec/changes/archive/2026-12-23-retire-dotnet-emulator/tasks.md)。后续变更先记录提案、方案、行为规格及验收任务，再按任务实现并记录验证结果。安装 OpenSpec CLI 后在根目录运行 `openspec validate --all --strict` 检查规格。

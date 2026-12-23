@@ -81,12 +81,12 @@ fn update(doc: &mut Value, body: &Value) {
     }
     doc["attributes"]["updated"] = json!(now());
 }
-fn render(a: &Asset, p: u16, summary: bool, versioned: bool) -> Value {
+fn render(a: &Asset, p: &str, summary: bool, versioned: bool) -> Value {
     let mut doc = a.doc.clone();
     let id = if versioned {
         a.id("keys", p)
     } else {
-        format!("https://localhost:{p}/keys/{}", a.name)
+        format!("{p}/keys/{}", a.name)
     };
     if summary {
         doc.as_object_mut().unwrap().remove("key");
@@ -121,6 +121,15 @@ impl Vault {
         body: &Value,
         import: bool,
         p: u16,
+    ) -> Result<Value, Error> {
+        self.create_key_at(name, body, import, &format!("https://localhost:{p}"))
+    }
+    fn create_key_at(
+        &self,
+        name: &str,
+        body: &Value,
+        import: bool,
+        p: &str,
     ) -> Result<Value, Error> {
         validate(name)?;
         let a = if import {
@@ -172,6 +181,9 @@ impl Vault {
         Ok(render(&a, p, false, true))
     }
     pub fn keys(&self, name: Option<&str>, deleted: bool, p: u16) -> Result<Vec<Value>, Error> {
+        self.keys_at(name, deleted, &format!("https://localhost:{p}"))
+    }
+    fn keys_at(&self, name: Option<&str>, deleted: bool, p: &str) -> Result<Vec<Value>, Error> {
         Ok(Asset::list(&self.db()?, "keys", name, deleted, false)?
             .iter()
             .filter(|a| !deleted || a.doc["managed"] != true)
@@ -185,10 +197,22 @@ impl Vault {
         deleted: bool,
         p: u16,
     ) -> Result<Value, Error> {
+        self.key_at(name, version, deleted, &format!("https://localhost:{p}"))
+    }
+    fn key_at(
+        &self,
+        name: &str,
+        version: Option<&str>,
+        deleted: bool,
+        p: &str,
+    ) -> Result<Value, Error> {
         let a = Asset::get(&self.db()?, "keys", name, version, deleted)?;
         Ok(render(&a, p, false, true))
     }
     pub fn recycle_key(&self, name: &str, delete: bool, p: u16) -> Result<Value, Error> {
+        self.recycle_key_at(name, delete, &format!("https://localhost:{p}"))
+    }
+    fn recycle_key_at(&self, name: &str, delete: bool, p: &str) -> Result<Value, Error> {
         Ok(render(
             &self.recycle_asset("keys", name, delete)?,
             p,
@@ -203,6 +227,16 @@ impl Vault {
         op: &str,
         b: &Value,
         p: u16,
+    ) -> Result<Value, Error> {
+        self.key_operation_at(name, version, op, b, &format!("https://localhost:{p}"))
+    }
+    fn key_operation_at(
+        &self,
+        name: &str,
+        version: Option<&str>,
+        op: &str,
+        b: &Value,
+        p: &str,
     ) -> Result<Value, Error> {
         let a = Asset::get(&self.db()?, "keys", name, version, false)?;
         let meta = &a.doc["attributes"];
@@ -268,11 +302,11 @@ impl Vault {
 type Params = Path<HashMap<String, String>>;
 async fn read<const DELETED: bool>(State((v, p)): State<App>, Path(path): Params) -> Reply {
     query(move || {
-        Ok(Json(v.key(
+        Ok(Json(v.key_at(
             &path["name"],
             path.get("version").map(String::as_str),
             DELETED,
-            p,
+            &p,
         )?))
     })
     .await
@@ -282,7 +316,7 @@ async fn create<const IMPORT: bool>(
     Path(name): Path<String>,
     Json(body): Json<Value>,
 ) -> Reply {
-    query(move || Ok(Json(v.create_key(&name, &body, IMPORT, p)?))).await
+    query(move || Ok(Json(v.create_key_at(&name, &body, IMPORT, &p)?))).await
 }
 async fn patch(State((v, p)): State<App>, Path(path): Params, Json(body): Json<Value>) -> Reply {
     query(move || {
@@ -298,7 +332,7 @@ async fn patch(State((v, p)): State<App>, Path(path): Params, Json(body): Json<V
         update(&mut a.doc, &body);
         a.update(&tx, "keys")?;
         tx.commit()?;
-        Ok(Json(render(&a, p, false, true)))
+        Ok(Json(render(&a, &p, false, true)))
     })
     .await
 }
@@ -314,12 +348,12 @@ async fn list<const DELETED: bool>(
             None if DELETED => "deletedkeys".into(),
             None => "keys".into(),
         };
-        page.render(p, &path, v.keys(n, DELETED, p)?)
+        page.render(&p, &path, v.keys_at(n, DELETED, &p)?)
     })
     .await
 }
 async fn recycle<const DELETE: bool>(State((v, p)): State<App>, Path(name): Path<String>) -> Reply {
-    query(move || Ok(Json(v.recycle_key(&name, DELETE, p)?))).await
+    query(move || Ok(Json(v.recycle_key_at(&name, DELETE, &p)?))).await
 }
 async fn purge(State((v, _)): State<App>, Path(name): Path<String>) -> Result<StatusCode, Error> {
     let _ = query(move || {
@@ -335,12 +369,12 @@ async fn operation(
     Json(body): Json<Value>,
 ) -> Reply {
     query(move || {
-        Ok(Json(v.key_operation(
+        Ok(Json(v.key_operation_at(
             &path["name"],
             path.get("version").map(String::as_str),
             &path["op"],
             &body,
-            p,
+            &p,
         )?))
     })
     .await
@@ -352,15 +386,22 @@ async fn restore(State((v, p)): State<App>, Json(body): Json<Value>) -> Reply {
     query(move || {
         Ok(Json(render(
             &v.restore_asset("keys", body["value"].as_str().ok_or(Error::Invalid)?)?,
-            p,
+            &p,
             false,
             true,
         )))
     })
     .await
 }
-async fn policy(State((v, _)): State<App>, Path(name): Path<String>) -> Reply {
-    query(move || Ok(Json(v.setting("keys", &name, None)?))).await
+async fn policy(State((v, p)): State<App>, Path(name): Path<String>) -> Reply {
+    query(move || {
+        let mut doc = v.setting("keys", &name, None)?;
+        if doc.is_object() {
+            doc["id"] = json!(format!("{p}/keys/{name}/rotationpolicy"));
+        }
+        Ok(Json(doc))
+    })
+    .await
 }
 async fn set_policy(
     State((v, p)): State<App>,
@@ -372,7 +413,7 @@ async fn set_policy(
         if !body.is_object() || (!body["attributes"].is_null() && !body["attributes"].is_object()) {
             return Err(Error::Invalid);
         }
-        body["id"] = json!(format!("https://localhost:{p}/keys/{name}/rotationpolicy"));
+        body["id"] = json!(format!("{p}/keys/{name}/rotationpolicy"));
         body["attributes"]["updated"] = json!(now());
         Ok(Json(v.setting("keys", &name, Some(body))?))
     })

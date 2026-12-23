@@ -16,13 +16,15 @@ import time
 binary = Path(sys.argv[1]).resolve()
 index = Path(__file__).resolve().parents[1] / "docs/API.zh-CN.md"
 routes = set(re.findall(r"^\| (GET|POST|PATCH|PUT|DELETE) \| `([^`]+)`", index.read_text(encoding="utf-8-sig"), re.M))
-assert len(routes) == 80
+assert len(routes) == 81
 covered = set()
 with tempfile.TemporaryDirectory() as tmp:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     env = dict(os.environ, AKV_DATA_DIR=tmp, AKV_PORT=str(port))
+    env.pop("AKV_PUBLIC_ORIGIN", None)
+    env.pop("AKV_IDENTITY_HEADER", None)
     cert = Path(tmp, "localhost.pem")
     for attempt in range(2):
         server = subprocess.Popen([binary], env=env)
@@ -44,7 +46,9 @@ with tempfile.TemporaryDirectory() as tmp:
             def call(method, path, value=None, status=200):
                 conn = http.client.HTTPSConnection("127.0.0.1", port, context=ctx, timeout=90)
                 headers = {"Content-Type": "application/json"}
-                if token:
+                if path.startswith("/msi/token?"):
+                    headers["X-IDENTITY-HEADER"] = "local-akv-identity-header"
+                elif token:
                     headers["Authorization"] = "Bearer " + token
                 body = json.dumps(value if isinstance(value, dict) else {"value": value}) if value else None
                 conn.request(method, path if "?" in path else path + "?api-version=7.4", body, headers)
@@ -68,6 +72,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 except ConnectionRefusedError:
                     time.sleep(.05)
             assert token
+            assert call("GET", "/msi/token?api-version=2019-08-01")["access_token"] == token
             assert call("GET", "/")
             for prefix in ["/local", "/local/v2.0"]:
                 assert call("GET", prefix + "/.well-known/openid-configuration")["issuer"]

@@ -44,8 +44,10 @@ async fn official_rust_sdk() -> anyhow::Result<()> {
         .error_for_status()?
         .text()
         .await?;
-    let mut options = SecretClientOptions::default();
-    options.verify_challenge_resource = Some(false);
+    let mut options = SecretClientOptions {
+        verify_challenge_resource: Some(false),
+        ..Default::default()
+    };
     let http = Arc::new(http);
     let credential = Arc::new(LocalCredential(token));
     options.client_options.transport = Some(Transport::new(http.clone()));
@@ -88,8 +90,10 @@ async fn official_rust_sdk() -> anyhow::Result<()> {
             KeyClient, KeyClientOptions, ResourceExt,
             models::{CreateKeyParameters, EncryptionAlgorithm, KeyOperationParameters, KeyType},
         };
-        let mut options = KeyClientOptions::default();
-        options.verify_challenge_resource = Some(false);
+        let mut options = KeyClientOptions {
+            verify_challenge_resource: Some(false),
+            ..Default::default()
+        };
         options.client_options.transport = Some(Transport::new(http.clone()));
         let keys = KeyClient::new(&url, credential.clone(), Some(options))?;
         let params = CreateKeyParameters {
@@ -125,8 +129,10 @@ async fn official_rust_sdk() -> anyhow::Result<()> {
             CertificateClient, CertificateClientOptions, ResourceExt,
             models::CreateCertificateParameters,
         };
-        let mut options = CertificateClientOptions::default();
-        options.verify_challenge_resource = Some(false);
+        let mut options = CertificateClientOptions {
+            verify_challenge_resource: Some(false),
+            ..Default::default()
+        };
         options.client_options.transport = Some(Transport::new(http));
         let certs = CertificateClient::new(&url, credential, Some(options))?;
         let body = CreateCertificateParameters::default();

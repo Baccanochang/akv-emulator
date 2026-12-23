@@ -1,7 +1,7 @@
 //! Optional same-origin management UI. No trust-store or process control commands.
 use crate::{
     Error, Vault,
-    http::{App, Reply, query},
+    http::{Reply, query},
 };
 use axum::{
     Json, Router,
@@ -38,7 +38,7 @@ pub fn routes(v: Vault, p: u16) -> Router {
         .with_state((v, p))
 }
 async fn command(
-    State((v, p)): State<App>,
+    State((v, p)): State<(Vault, u16)>,
     Path(cmd): Path<String>,
     headers: HeaderMap,
     uri: axum::http::Uri,

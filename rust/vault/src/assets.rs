@@ -87,20 +87,14 @@ impl Asset {
             .query_map(params![kind, name, deleted, backup], Self::row)?
             .collect::<rusqlite::Result<_>>()?)
     }
-    pub fn id(&self, kind: &str, port: u16) -> String {
-        format!(
-            "https://localhost:{port}/{kind}/{}/{}",
-            self.name, self.version
-        )
+    pub fn id(&self, kind: &str, base: &str) -> String {
+        format!("{base}/{kind}/{}/{}", self.name, self.version)
     }
-    pub fn deleted_fields(&self, doc: &mut Value, kind: &str, port: u16) {
+    pub fn deleted_fields(&self, doc: &mut Value, kind: &str, base: &str) {
         if let Some(t) = self.deleted_at {
             doc["deletedDate"] = json!(t);
             doc["scheduledPurgeDate"] = json!(t + 90 * 86400);
-            doc["recoveryId"] = json!(format!(
-                "https://localhost:{port}/deleted{kind}/{}",
-                self.name
-            ));
+            doc["recoveryId"] = json!(format!("{base}/deleted{kind}/{}", self.name));
         }
     }
     pub fn update(&self, db: &Connection, kind: &str) -> Result<(), Error> {

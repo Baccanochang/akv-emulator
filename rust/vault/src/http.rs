@@ -9,7 +9,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-pub(crate) type App = (Vault, u16);
+pub(crate) type App = (Vault, std::sync::Arc<str>);
 pub(crate) type Reply = Result<Json<Value>, Error>;
 
 impl Error {
@@ -42,12 +42,9 @@ impl IntoResponse for Error {
             .into_response()
     }
 }
-fn document(e: Entry, port: u16) -> Value {
+fn document(e: Entry, base: &str) -> Value {
     let mut obj = e.meta;
-    obj["id"] = json!(format!(
-        "https://localhost:{port}/secrets/{}/{}",
-        e.name, e.version
-    ));
+    obj["id"] = json!(format!("{base}/secrets/{}/{}", e.name, e.version));
     let attrs = &mut obj["attributes"];
     if attrs["enabled"].is_null() {
         attrs["enabled"] = json!(true)
@@ -64,10 +61,7 @@ fn document(e: Entry, port: u16) -> Value {
     if e.deleted {
         obj["deletedDate"] = json!(e.deleted_at);
         obj["scheduledPurgeDate"] = json!(e.deleted_at.map(|t| t + 90 * 86400));
-        obj["recoveryId"] = json!(format!(
-            "https://localhost:{port}/deletedsecrets/{}",
-            e.name
-        ))
+        obj["recoveryId"] = json!(format!("{base}/deletedsecrets/{}", e.name))
     }
     obj
 }
@@ -106,38 +100,38 @@ async fn put(State((v, p)): State<App>, Path(n): Path<String>, Json(body): Json<
     query(move || {
         Ok(Json(document(
             v.set(&n, &body.value, json!(body.properties))?,
-            p,
+            &p,
         )))
     })
     .await
 }
 async fn latest(State((v, p)): State<App>, Path(n): Path<String>) -> Reply {
-    query(move || Ok(Json(document(v.read(&n, None, false)?, p)))).await
+    query(move || Ok(Json(document(v.read(&n, None, false)?, &p)))).await
 }
 async fn version(State((v, p)): State<App>, Path((n, id)): Path<(String, String)>) -> Reply {
-    query(move || Ok(Json(document(v.read(&n, Some(&id), false)?, p)))).await
+    query(move || Ok(Json(document(v.read(&n, Some(&id), false)?, &p)))).await
 }
 async fn deleted(State((v, p)): State<App>, Path(n): Path<String>) -> Reply {
-    query(move || Ok(Json(document(v.read(&n, None, true)?, p)))).await
+    query(move || Ok(Json(document(v.read(&n, None, true)?, &p)))).await
 }
 async fn change_deleted<const DELETE: bool>(
     State((v, p)): State<App>,
     Path(n): Path<String>,
 ) -> Reply {
-    query(move || Ok(Json(document(v.toggle(&n, DELETE)?, p)))).await
+    query(move || Ok(Json(document(v.toggle(&n, DELETE)?, &p)))).await
 }
 async fn patch(
     State((v, p)): State<App>,
     Path((name, id)): Path<(String, String)>,
     Json(props): Json<Properties>,
 ) -> Reply {
-    query(move || Ok(Json(document(v.patch(&name, &id, json!(props))?, p)))).await
+    query(move || Ok(Json(document(v.patch(&name, &id, json!(props))?, &p)))).await
 }
 async fn backup(State((v, _)): State<App>, Path(name): Path<String>) -> Reply {
     query(move || Ok(Json(json!({"value":v.backup(&name)?})))).await
 }
 async fn restore(State((v, p)): State<App>, Json(body): Json<Body>) -> Reply {
-    query(move || Ok(Json(document(v.restore(&body.value)?, p)))).await
+    query(move || Ok(Json(document(v.restore(&body.value)?, &p)))).await
 }
 async fn purge(State((v, _)): State<App>, Path(name): Path<String>) -> Result<StatusCode, Error> {
     tokio::task::spawn_blocking(move || v.purge(&name))
@@ -155,7 +149,7 @@ pub(crate) struct Page {
     api: Option<String>,
 }
 impl Page {
-    pub(crate) fn render(&self, port: u16, path: &str, rows: Vec<Value>) -> Reply {
+    pub(crate) fn render(&self, base: &str, path: &str, rows: Vec<Value>) -> Reply {
         let limit = self.limit.unwrap_or(25);
         let api = self.api.as_deref().unwrap_or("7.4");
         if limit == 0
@@ -172,7 +166,7 @@ impl Page {
             json!({"value":rows.into_iter().skip(self.offset).take(limit).collect::<Vec<_>>()});
         if more {
             out["nextLink"] = json!(format!(
-                "https://localhost:{port}/{path}?api-version={api}&maxresults={limit}&$skiptoken={end}"
+                "{base}/{path}?api-version={api}&maxresults={limit}&$skiptoken={end}"
             ))
         }
         Ok(Json(out))
@@ -198,11 +192,11 @@ fn items((v, p): App, name: Option<String>, deleted: bool, page: Page) -> Reply 
         .list(name.as_deref())?
         .into_iter()
         .filter(|e| e.deleted == deleted && (!deleted || e.meta["managed"] != true))
-        .map(|e| document(e, p))
+        .map(|e| document(e, &p))
         .collect();
-    page.render(p, &path, rows)
+    page.render(&p, &path, rows)
 }
-pub fn router(v: Vault, p: u16) -> Router {
+pub fn router(v: Vault, p: std::sync::Arc<str>, identity: axum::http::HeaderValue) -> Router {
     Router::new()
         .route("/secrets", get(list::<false>))
         .route(
@@ -222,8 +216,11 @@ pub fn router(v: Vault, p: u16) -> Router {
         .route("/secrets/restore", post(restore))
         .merge(crate::keys::routes())
         .merge(crate::certificates::routes())
-        .route_layer(middleware::from_fn_with_state(p, crate::oauth::auth))
+        .route_layer(middleware::from_fn_with_state(
+            p.clone(),
+            crate::oauth::auth,
+        ))
         .route("/", get(|| async { "AKV Studio" }))
-        .merge(crate::oauth::routes())
+        .merge(crate::oauth::routes(identity))
         .with_state((v, p))
 }

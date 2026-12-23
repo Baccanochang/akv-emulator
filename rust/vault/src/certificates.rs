@@ -36,11 +36,11 @@ fn key_version(a: &Asset) -> &str {
 fn secret_version(a: &Asset) -> &str {
     a.doc["_secret_version"].as_str().unwrap_or(&a.version)
 }
-fn render(a: &Asset, p: u16, summary: bool, versioned: bool) -> Value {
+fn render(a: &Asset, p: &str, summary: bool, versioned: bool) -> Value {
     let mut doc = a.doc.clone();
     doc.as_object_mut().unwrap().remove("_key_version");
     doc.as_object_mut().unwrap().remove("_secret_version");
-    let root = format!("https://localhost:{p}/certificates/{}", a.name);
+    let root = format!("{p}/certificates/{}", a.name);
     doc["id"] = json!(if versioned {
         a.id(KIND, p)
     } else {
@@ -52,23 +52,15 @@ fn render(a: &Asset, p: u16, summary: bool, versioned: bool) -> Value {
             doc.as_object_mut().unwrap().remove(k);
         }
     } else {
-        doc["kid"] = json!(format!(
-            "https://localhost:{p}/keys/{}/{}",
-            a.name,
-            key_version(a)
-        ));
-        doc["sid"] = json!(format!(
-            "https://localhost:{p}/secrets/{}/{}",
-            a.name,
-            secret_version(a)
-        ));
+        doc["kid"] = json!(format!("{p}/keys/{}/{}", a.name, key_version(a)));
+        doc["sid"] = json!(format!("{p}/secrets/{}/{}", a.name, secret_version(a)));
         doc["policy"]["id"] = json!(format!("{root}/policy"));
     }
     a.deleted_fields(&mut doc, KIND, p);
     doc
 }
-fn pending(a: &Asset, p: u16) -> Value {
-    let root = format!("https://localhost:{p}/certificates/{}", a.name);
+fn pending(a: &Asset, p: &str) -> Value {
+    let root = format!("{p}/certificates/{}", a.name);
     json!({"id":format!("{root}/pending"),"issuer":a.doc["policy"]["issuer"],"csr":a.doc["csr"],"status":"completed","target":a.id(KIND,p),"request_id":a.version,"cancellation_requested":false})
 }
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -263,6 +255,7 @@ impl Vault {
         Ok(c)
     }
     pub fn certificate_command(&self, action: &str, b: &Value, p: u16) -> Result<Value, Error> {
+        let p = &format!("https://localhost:{p}");
         let name = b["name"].as_str().unwrap_or("");
         let deleted = b["deleted"] == true;
         let version = b["version"].as_str();
@@ -305,11 +298,11 @@ async fn issue<const MODE: u8>(
     let doc = query(move || {
         let c = v.issue(&name, &body, ["create", "import", "merge"][MODE as usize])?;
         if MODE == 0 {
-            let mut result = pending(&c, p);
+            let mut result = pending(&c, &p);
             result["status"] = json!("inProgress");
             Ok(Json(result))
         } else {
-            Ok(Json(render(&c, p, false, true)))
+            Ok(Json(render(&c, &p, false, true)))
         }
     })
     .await?;
@@ -334,9 +327,9 @@ async fn fetch<const DELETED: bool, const MODE: u8>(
             path.get("version").map(String::as_str),
             DELETED,
         )?;
-        let doc = render(&a, p, false, true);
+        let doc = render(&a, &p, false, true);
         Ok(Json(match MODE {
-            1 => pending(&a, p),
+            1 => pending(&a, &p),
             2 => doc["policy"].clone(),
             _ => doc,
         }))
@@ -357,11 +350,11 @@ async fn list<const DELETED: bool>(
         };
         let assets = Asset::list(&v.db()?, KIND, n, DELETED, false)?;
         page.render(
-            p,
+            &p,
             &uri,
             assets
                 .iter()
-                .map(|a| render(a, p, true, n.is_some() || DELETED))
+                .map(|a| render(a, &p, true, n.is_some() || DELETED))
                 .collect(),
         )
     })
@@ -379,13 +372,13 @@ async fn patch<const POLICY: bool>(
             POLICY,
             &body,
         )?;
-        let doc = render(&a, p, false, true);
+        let doc = render(&a, &p, false, true);
         Ok(Json(if POLICY { doc["policy"].clone() } else { doc }))
     })
     .await
 }
 async fn recycle<const DELETE: bool>(State((v, p)): State<App>, Path(n): Path<String>) -> Reply {
-    query(move || Ok(Json(render(&v.recycle_cert(&n, DELETE)?, p, false, true)))).await
+    query(move || Ok(Json(render(&v.recycle_cert(&n, DELETE)?, &p, false, true)))).await
 }
 async fn purge(State((v, _)): State<App>, Path(n): Path<String>) -> Result<StatusCode, Error> {
     tokio::task::spawn_blocking(move || v.purge_cert(&n))
@@ -400,7 +393,7 @@ async fn restore(State((v, p)): State<App>, Json(b): Json<Value>) -> Reply {
     query(move || {
         Ok(Json(render(
             &v.restore_cert(b["value"].as_str().ok_or(Error::Invalid)?)?,
-            p,
+            &p,
             false,
             true,
         )))
@@ -432,8 +425,7 @@ async fn settings<const OP: u8>(
         if !doc.is_object() {
             return Err(Error::Invalid);
         }
-        doc["id"] =
-            json!(format!("https://localhost:{p}/certificates/{kind}/{n}").trim_end_matches('/'));
+        doc["id"] = json!(format!("{p}/certificates/{kind}/{n}").trim_end_matches('/'));
         if OP == 3 {
             v.db()?.execute(
                 "DELETE FROM settings WHERE kind=? AND name=?",

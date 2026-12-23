@@ -12,7 +12,7 @@
 | Certificates | RSA 自签和导入，支持 PFX、PEM。签发在本地完成，pending 模拟轮询。颁发者、联系人和策略为本地记录 |
 | 回收区 | 软删除、恢复和清除作用于全部版本。证书管理关联资源。未运行定时清除作业 |
 
-接口默认地址为 `https://localhost:4997`。除公开端点外，携带 `Authorization: Bearer <GET /token 的纯文本响应>`。支持查询参数 `maxresults`、`$skiptoken` 和版本示例 `api-version=7.4`。不按 API 版本区分行为。
+接口默认地址为 `https://localhost:4997`。除公开端点外，携带 `Authorization: Bearer <GET /token 的纯文本响应>`。支持查询参数 `maxresults`、`$skiptoken` 和版本示例 `api-version=7.4`。只有新增的 [App Service 令牌接口](CONFIG.md#java-sdk) 要求 `api-version=2019-08-01`。
 
 ## [CertificatesController](../rust/vault/src/certificates.rs)
 
@@ -57,6 +57,7 @@
 | 方法 | 路径 | 动作 | 鉴权 |
 |---|---|---|---|
 | GET | `/token` | GenerateStubToken | 公开 |
+| GET | `/msi/token` | App Service Managed Identity | 仅检查 X-IDENTITY-HEADER，无需 Bearer |
 | GET | `/` | Root | 公开 |
 
 ## [OAuthController](../rust/vault/src/oauth.rs)
