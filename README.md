@@ -4,6 +4,14 @@
 
 **只放测试数据。** 本地令牌可以直接取得，SQLite 中的值和私钥没有静态加密。请在可信的单用户环境中运行，保持回环监听。
 
+## 项目来源与致谢
+
+AKV Studio 从 [James Gould 的 azure-keyvault-emulator](https://github.com/james-gould/azure-keyvault-emulator) fork 而来，基于 [上游提交 2fb4918](https://github.com/james-gould/azure-keyvault-emulator/commit/2fb49188adaafe75149acfc8425fd54054318e8a) 独立维护。我们用 Rust 重写了原有的 .NET 服务，新增 Tauri 桌面应用和浏览器管理界面，并为此重写了本 README。
+
+感谢 [James Gould](https://github.com/james-gould) 对模拟器的持续改进，感谢 [Basis Theory](https://github.com/Basis-Theory/azure-keyvault-emulator) 开源最初的实现，也感谢所有上游贡献者。原项目的 API 设计与 SDK 兼容性测试为这次重构提供了重要参考。
+
+本项目沿用 [Apache License 2.0](LICENSE)，保留上游版权和[原始署名声明](NOTICE.md)。
+
 ## 第一次使用
 
 1. Windows x64 需要 WebView2 Runtime。运行 `AKV-Studio-Setup.exe`，或解压 `AKV-Studio-Windows-x64.zip` 后打开 `akv-desktop.exe`。当前构建未签名，使用前核对发行来源和 `SHA256SUMS`。
@@ -36,4 +44,4 @@ cargo run --locked -p akv-desktop
 - [架构与代码导读](docs/PROJECT.zh-CN.md) · [80 条 API 路由与兼容边界](docs/API.zh-CN.md)
 - [开发、打包和 CI](docs/WORKFLOWS.md) · [迁移验收记录](rust/VALIDATION.md) · [文档索引](docs/README.md)
 
-原 .NET 实现可从 Git 提交 `2fb4918` 查阅。当前版本不再发布原 NuGet 和 Aspire 集成。保留原项目的 [许可](LICENSE) 与 [声明](NOTICE.md)。
+当前版本不再发布原 NuGet 和 Aspire 集成。

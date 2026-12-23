@@ -1,4 +1,7 @@
+# Modified by AKV Studio for the Rust build context.
 *
+!LICENSE
+!NOTICE.md
 !Cargo.toml
 !Cargo.lock
 !rust/

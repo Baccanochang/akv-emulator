@@ -1,4 +1,5 @@
 ---
+# Modified by AKV Studio for the Rust and Tauri edition.
 name: Documentation missing/outdated
 about: Suggest a fix or extensions of the documentation that may be incorrect/missing.
 title: "[Docs]"

@@ -1,3 +1,4 @@
+<!-- Modified by AKV Studio for the Rust and Tauri edition. -->
 # Security policy
 
 AKV Studio is a local development emulator. Use synthetic test data on a trusted machine. The service issues a public development token and does not enforce Azure identity or role assignments. Keep it on loopback. The database, key files, exports and offline copies may contain plaintext secrets or private keys.

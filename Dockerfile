@@ -1,3 +1,4 @@
+# Modified by AKV Studio to build the Rust service and web UI.
 FROM node:24-bookworm-slim AS frontend
 WORKDIR /src/rust/web
 COPY rust/web/package*.json ./
@@ -14,6 +15,7 @@ COPY --from=frontend /src/rust/web/dist rust/web/dist
 RUN cargo build -p akv-server --locked --release --features web-ui
 
 FROM debian:bookworm-slim
+COPY LICENSE NOTICE.md /usr/share/doc/akv-studio/
 RUN mkdir /data && chown 10001:10001 /data
 COPY --from=build /src/target/release/akv-server /usr/local/bin/
 USER 10001:10001

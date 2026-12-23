@@ -8,7 +8,7 @@ $nsis = if ($compiler) { $compiler.Source } elseif (Test-Path "$env:LOCALAPPDATA
 } else { "${env:ProgramFiles(x86)}/NSIS/makensis.exe" }
 & $nsis /V2 "/DBUILD=$build" "/DDIST=$dist" "$PSScriptRoot/windows.nsi"
 if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
-tar.exe -a -cf "$dist/AKV-Studio-Windows-x64.zip" -C $build akv-desktop.exe akv-server.exe -C "$PSScriptRoot/../.." LICENSE -C "$PSScriptRoot/.." README.md
+tar.exe -a -cf "$dist/AKV-Studio-Windows-x64.zip" -C $build akv-desktop.exe akv-server.exe -C "$PSScriptRoot/../.." LICENSE NOTICE.md -C "$PSScriptRoot/.." README.md
 if ($LASTEXITCODE -ne 0) { throw 'Portable build failed' }
 Get-FileHash -LiteralPath "$dist/AKV-Studio-Setup.exe","$dist/AKV-Studio-Windows-x64.zip" | ForEach-Object {
     "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))"

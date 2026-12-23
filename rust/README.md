@@ -1,5 +1,7 @@
 # AKV Studio · Windows x64 使用指南
 
+AKV Studio 是 [James Gould 的 azure-keyvault-emulator](https://github.com/james-gould/azure-keyvault-emulator) 的独立 Rust 重构版。感谢 James Gould、Basis Theory 和所有上游贡献者。发行包附有 Apache 2.0 许可证（LICENSE）和上游署名声明（NOTICE.md）。
+
 这是用于本机开发的 Azure Key Vault 模拟器。只使用虚构数据，任何能访问服务的程序都可以取得模拟令牌。数据库会保存明文 Secret 和私钥。
 
 ## 安装与启动
